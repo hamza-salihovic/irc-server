@@ -1,4 +1,4 @@
-*This project has been created as part of the 42 curriculum by vpoka, hasaliho and kmautner.*
+*This project has been created as part of the 42 curriculum by vpoka and hasaliho.*
 
 # ft_irc
 
@@ -23,7 +23,6 @@ To make a functioning IRC server we had to overcome several challenges:
 To overcome these challenges we came up with the following solutions:
 - Use the `epoll` API to check for the I/O availability of open sockets before performing read or write operations on them
 - Build a deep understanding of the IRC protocol [^1] [^2] through reading documentation and interacting with existing IRC software
-- Blame Viktor
 
 ## Instructions
 

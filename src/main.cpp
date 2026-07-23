@@ -1,10 +1,3 @@
-/**
- * @file main.cpp
- * @author kmautner
- * @brief Main entry point of the IRC server
- * @version 0.2
- * @date 2026-05-19
- */
 
 #include "networking/NetworkHost.hpp"
 #include "CommandDispatcher.hpp"
@@ -53,11 +46,8 @@ int main(int argc, char **argv)
 		Logger::warn << "No password specified, using default (blank)" << std::endl;
 	}
 
-	Logger::info << "Registering events..." << std::endl;
-	g_host.registerConsumers();
 
 	CommandDispatcher dispatcher(serverPassword);
-	dispatcher.registerHandler();
 
 	g_host.open();
 	if (!g_host.isOpen())

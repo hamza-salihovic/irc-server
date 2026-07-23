@@ -96,6 +96,9 @@ namespace
 	 */
 	std::string::size_type skipSpaces(const std::string & string, std::string::size_type pos)
 	{
+		if (pos >= string.size())
+			return (string.size());
+
 		std::string::size_type next_pos = string.find_first_not_of(' ', pos);
 		if (next_pos == std::string::npos)
 			return (string.size());
@@ -137,6 +140,9 @@ namespace
 	 */
 	std::string::size_type extractTags(const std::string & message, std::string & tags, std::string::size_type index)
 	{
+		if (index >= message.size())
+			throw std::runtime_error("command: empty.");
+
 		if (message[index] != '@')
 			return (index);
 
@@ -167,6 +173,9 @@ namespace
 	 */
 	std::string::size_type extractSource(const std::string & message, std::string & source, std::string::size_type index)
 	{
+		if (index >= message.size())
+			throw std::runtime_error("command: empty.");
+
 		if (message[index] != ':')
 			return (index);
 
@@ -313,7 +322,7 @@ namespace
 		{
 			if (parameters.size() >= Message::max_parameters)
 			{
-				Logger::warn << "too many command parameters in message" << std::endl;
+				Logger::info << "message: more than " << Message::max_parameters << " parameters found: overflow will be ignored." << std::endl;
 				break ;
 			}
 

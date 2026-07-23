@@ -1,20 +1,3 @@
-CHANNELEVENTSDIR = channel
-CHANNELEVENTS = ChannelCreateEvent.cpp ChannelDeleteEvent.cpp ChannelOpEvent.cpp \
-		ChannelTypeChangeEvent.cpp
-
-CLIENTEVENTSDIR = client
-CLIENTEVENTS = ClientJoinEvent.cpp ClientLeaveEvent.cpp ClientRecvEvent.cpp \
-		ClientSendEvent.cpp ClientSwitchEvent.cpp
-
-EVENTSDIR = events
-EVENTS = ChannelEvent.cpp ClientEvent.cpp \
-		$(patsubst %, $(CHANNELEVENTSDIR)/%, $(CHANNELEVENTS)) \
-		$(patsubst %, $(CLIENTEVENTSDIR)/%, $(CLIENTEVENTS))
-
-EVENTDIR = event
-EVENT = CancellableEvent.cpp Event.cpp EventQueue.cpp HandlerList.cpp \
-		$(patsubst %, $(EVENTSDIR)/%, $(EVENTS))
-
 MSGDIR = messages
 MSG = Message.cpp
 
@@ -26,7 +9,6 @@ UTIL = LogChannel.cpp Logger.cpp
 
 SRCDIR = src
 SRC = main.cpp CommandDispatcher.cpp \
-		$(patsubst %, $(EVENTDIR)/%, $(EVENT)) \
 		$(patsubst %, $(MSGDIR)/%, $(MSG)) \
 		$(patsubst %, $(NETDIR)/%, $(NET)) \
 		$(patsubst %, $(UTILDIR)/%, $(UTIL))
@@ -36,7 +18,8 @@ OBJ = $(patsubst %.cpp, $(OBJDIR)/%.o, $(SRC))
 
 NAME = ircserv
 
-CFLAGS = -Wall -Wextra -Werror -std=c++98 -MD -MP -g #-fsanitize=address #-fno-omit-frame-pointer
+CFLAGS = -Wall -Wextra -Werror -std=c++98 -MD -MP
+DEBUGFLAGS = -g -fsanitize=address #-fno-omit-frame-pointer
 RM = rm -f
 
 .PHONY = all clean fclean re docs

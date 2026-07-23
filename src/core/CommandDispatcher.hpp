@@ -15,7 +15,6 @@ public:
 	~CommandDispatcher();
 
 	void dispatch(Client& client, const Message& msg);
-	void registerHandler();
 
 private:
 	typedef void (CommandDispatcher::*CommandHandler)(Client&, const Message&);
@@ -43,7 +42,9 @@ private:
 
 	void reply(Client& client, const std::string& message);
 	void tryCompleteRegistration(Client& client);
-	Client* findClientByNick(const std::string& nick);
 };
 
 #endif
+
+void handleClientLeave(Client *client);
+void handleClientRecv(Client *client, const std::string &data);

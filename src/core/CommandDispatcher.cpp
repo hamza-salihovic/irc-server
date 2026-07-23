@@ -1,21 +1,7 @@
 #include "CommandDispatcher.hpp"
 #include "./networking/Client.hpp"
 #include "./networking/NetworkHost.hpp"
-#include "./event/EventQueue.hpp"
-//Channel events
-#include "./event/events/channel/ChannelCreateEvent.hpp"
-#include "./event/events/channel/ChannelDeleteEvent.hpp"
-#include "./event/events/channel/ChannelOpEvent.hpp"
-#include "./event/events/channel/ChannelTypeChangeEvent.hpp"
-//Client events
-#include "./event/events/client/ClientLeaveEvent.hpp"
-#include "./event/events/client/ClientRecvEvent.hpp"
-#include "./event/events/client/ClientSendEvent.hpp"
-#include "./event/events/client/ClientSwitchEvent.hpp"
-//idk and idc
 #include "Replies.hpp"
-#include "./event/HandlerList.hpp"
-#include "event/Event.hpp"
 #include "util/Logger.hpp"
 #include <iostream>
 #include <cstdlib>
@@ -25,6 +11,48 @@
 
 static CommandDispatcher *g_dispatcher = NULL;
 
+namespace
+{
+	void purgeClientFromChannels(Client *client, const std::string &quitLine);
+}
+
+
+void handleClientLeave(Client *client)
+{
+	if (!client)
+		return;
+
+	Logger::info << "Client leaving: " << *client << std::endl;
+	std::string quitLine = ":" + client->mask() + " QUIT :Connection closed\r\n";
+	purgeClientFromChannels(client, quitLine);
+
+	if (client->isConnected()) {
+		try {
+			client->disconnect();
+		} catch (std::exception &e) {
+			Logger::warn << "Error disconnecting leaving client: " << e.what() << std::endl;
+		}
+	}
+	client->markForDeath();
+}
+
+void handleClientRecv(Client *client, const std::string &data)
+{
+	if (!client || !g_dispatcher) {
+		Logger::error << "handleClientRecv called with NULL client or dispatcher" << std::endl;
+		return;
+	}
+
+	try
+	{
+		Message msg(data, client->getSocket());
+		g_dispatcher->dispatch(*client, msg);
+	}
+	catch (const std::exception &e)
+	{
+		Logger::warn << "Invalid message from " << *client << ": " << e.what() << std::endl;
+	}
+}
 namespace
 {
 	bool isChannelName(const std::string& name)
@@ -80,176 +108,39 @@ CommandDispatcher::~CommandDispatcher()
 	g_dispatcher = NULL;
 }
 
-/*---------- Event Consumers ----------*/
 
-//Channel events
-void onChannelCreate(Event *event) {
-	ChannelCreateEvent *createEvent = dynamic_cast<ChannelCreateEvent*>(event);
-	if (!createEvent) {
-		Logger::error << "Consumer received invalid channel create event" << std::endl;
-		return;
-	}
-	if (createEvent->isCancelled()) {
-		Logger::warn << "Channel create event cancelled" << std::endl;
-		delete createEvent->getChannel();
-		return;
-	}
-	Channel *channel = createEvent->getChannel();
-	if (!channel) {
-		Logger::error << "Channel create event has NULL channel" << std::endl;
-		return;
-	}
-	g_host.addChannel(channel);
-	Logger::info << "Created channel " << *channel << std::endl;
-}
+namespace {
 
-void onChannelDelete(Event *event) {
-	ChannelDeleteEvent *deleteEvent = dynamic_cast<ChannelDeleteEvent*>(event);
-	if (!deleteEvent) {
-		Logger::error << "Consumer received invalid channel delete event" << std::endl;
-		return;
-	}
-	if (deleteEvent->isCancelled()) {
-		Logger::warn << "Channel delete event cancelled" << std::endl;
-		return;
-	}
-	Channel *channel = deleteEvent->getChannel();
-	if (!channel) {
-		Logger::error << "Channel delete event has NULL channel" << std::endl;
-		return;
-	}
-	//TODO: Move any remaining users out of the channel
-	Logger::info << "Deleting channel " << *channel << std::endl;
-	g_host.rmChannel(channel);
-}
-
-void onChannelOp(Event *event) {
-	ChannelOpEvent *opEvent = dynamic_cast<ChannelOpEvent*>(event);
-	if (!opEvent) {
-		Logger::error << "Consumer received invalid channel op event" << std::endl;
-		return;
-	}
-	if (opEvent->isCancelled()) {
-		Logger::warn << "Channel op event cancelled" << std::endl;
-		return;
-	}
-	Client *client = opEvent->getUser();
-	Channel *channel = opEvent->getChannel();
-	if (!client || !channel) {
-		Logger::error << "Channel op event has NULL client or channel" << std::endl;
-		return;
-	}
-	if (opEvent->isPromotion()) {
-		channel->addOperator(client);
-		Logger::info << "Promoted " << *client << " to operator on " << *channel << std::endl;
-	}
-	else {
-		channel->rmOperator(client);
-		Logger::info << "Demoted " << *client << " from operator on " << *channel << std::endl;
-	}
-}
-
-void onChannelTypeChange(Event *event) {
-	ChannelTypeChangeEvent *typeEvent = dynamic_cast<ChannelTypeChangeEvent*>(event);
-	if (!typeEvent) {
-		Logger::error << "Consumer received invalid channel type change event" << std::endl;
-		return;
-	}
-	if (typeEvent->isCancelled()) {
-		Logger::warn << "Channel type change event cancelled" << std::endl;
-		return;
-	}
-	Channel *channel = typeEvent->getChannel();
-	if (!channel) {
-		Logger::error << "Channel type change event has NULL channel" << std::endl;
-		return;
-	}
-	Channel::Type type = typeEvent->getType();
-	channel->setPrefix(type);
-	Logger::debug << "Changed type of channel " << *channel << std::endl;
-}
-
-//Client events
-
-static void onClientRecv(Event *event)
+// Remove client from every channel that still holds fd in the raw user map.
+// Uses the map (not hasUser) so cleanup still works if markForDeath already ran.
+void purgeClientFromChannels(Client *client, const std::string &quitLine)
 {
-	ClientRecvEvent *recvEvent = dynamic_cast<ClientRecvEvent*>(event);
-	if (!recvEvent || !g_dispatcher) {
-		Logger::warn << "Consumer received invalid recv event" << std::endl;
+	if (!client)
 		return;
-	}
-	if (recvEvent->isCancelled()) {
-		Logger::warn << "Consumer received cancelled recv event" << std::endl;
-		return;
-	}
-
-	Client *client = recvEvent->getClient();
-	if (!client) {
-		Logger::warn << "Invalid client in recv event" << std::endl;
-		return;
-	}
-	if (client->isMarkedForDeath() || !client->isConnected()) {
-		Logger::debug << "Dropping queued command from dead/disconnected client " << *client << std::endl;
-		return;
-	}
-
-	try
+	const int clientFd = client->getSocket();
+	std::list<Channel*> channelsToCleanup;
+	const std::list<Channel*> &allChannels = g_host.getChannels();
+	for (std::list<Channel*>::const_iterator it = allChannels.begin();
+		 it != allChannels.end(); ++it)
 	{
-		Message msg(recvEvent->getData(), client->getSocket());
-		g_dispatcher->dispatch(*client, msg);
+		if ((*it)->getUsers().find(clientFd) != (*it)->getUsers().end())
+			channelsToCleanup.push_back(*it);
 	}
-	catch (const std::exception &e)
+	for (std::list<Channel*>::iterator it = channelsToCleanup.begin();
+		 it != channelsToCleanup.end(); ++it)
 	{
-		Logger::warn << "Invalid message from " << *client << ": " << e.what() << std::endl;
+		Channel *ch = *it;
+		ch->rmUser(clientFd);
+		if (!quitLine.empty())
+			ch->broadcast(quitLine);
+		if (ch->getUsers().empty()) {
+			Logger::info << "Removing empty channel " << *ch << std::endl;
+			g_host.rmChannel(ch);
+		}
 	}
 }
 
-void onClientLeave(Event *event) {
-	ClientLeaveEvent *leaveEvent = dynamic_cast<ClientLeaveEvent*>(event);
-	if (!leaveEvent) {
-		Logger::error << "Consumer received invalid client leave event" << std::endl;
-		return;
-	}
-	Client *client = leaveEvent->getClient();
-	if (!client) {
-		Logger::error << "Client leave event has NULL client" << std::endl;
-		return;
-	}
-
-	Logger::info << "Client leaving: " << *client << std::endl;
-
-	client->markForDeath();
-}
-
-
-void onClientSwitch(Event *event) {
-	ClientSwitchEvent *switchEvent = dynamic_cast<ClientSwitchEvent*>(event);
-	if (!switchEvent) {
-		Logger::error << "Consumer received invalid client switch event" << std::endl;
-		return;
-	}
-	//TODO: Figure out a use for this event lmao
-	Logger::debug << "Client switch event received (unused)" << std::endl;
-}
-
-void CommandDispatcher::registerHandler()
-{
-	ChannelCreateEvent(NULL).getHandlerList().registerHandler(
-		onChannelCreate, HandlerList::CONSUMER);
-	ChannelDeleteEvent(NULL).getHandlerList().registerHandler(
-		onChannelDelete, HandlerList::CONSUMER);
-	ChannelOpEvent(NULL, NULL, false).getHandlerList().registerHandler(
-		onChannelOp, HandlerList::CONSUMER);
-	ChannelTypeChangeEvent(NULL, Channel::TINVAL).getHandlerList().registerHandler(
-		onChannelTypeChange, HandlerList::CONSUMER);
-	
-	ClientLeaveEvent(NULL).getHandlerList().registerHandler(
-		onClientLeave, HandlerList::LOWEST);
-	ClientRecvEvent(NULL, "").getHandlerList().registerHandler(
-		onClientRecv, HandlerList::CONSUMER);
-	ClientSwitchEvent(NULL, NULL).getHandlerList().registerHandler(
-		onClientSwitch, HandlerList::CONSUMER);
-}
+} // namespace
 
 void CommandDispatcher::dispatch(Client& client, const Message& msg)
 {
@@ -324,7 +215,7 @@ void CommandDispatcher::handlePass(Client& client, const Message& msg)
 		reply(client, ERR_NEEDMOREPARAMS(target, NetworkHost::name, "PASS"));
 		return;
 	}
-	if (msg.getParams()[0] != _serverPassword)		//TODO: FIX the password logic. If no password is set, everything will pass!
+	if (msg.getParams()[0] != _serverPassword)
 	{
 		Logger::warn << "Password mismatch from " << client << std::endl;
 		reply(client, ERR_PASSWDMISMATCH(target, NetworkHost::name));
@@ -353,7 +244,7 @@ void CommandDispatcher::handleNick(Client& client, const Message& msg)
 		reply(client, ERR_ERRONEUSNICKNAME(target, NetworkHost::name, newNick));
 		return;
 	}
-	Client* existing = findClientByNick(newNick);
+	Client* existing = g_host.getClient(newNick);
 	if (existing && existing != &client)
 	{
 		Logger::debug << "Nick \"" << newNick << "\" already in use (from " << client << ")" << std::endl;
@@ -371,27 +262,24 @@ void CommandDispatcher::handleNick(Client& client, const Message& msg)
 		Logger::info << "Nick change: " << oldNick << " -> " << newNick
 			<< " (" << client << ")" << std::endl;
 		std::string nickLine = ":" + oldMask + " NICK " + newNick;
+		const int selfFd = client.getSocket();
 		std::set<int> notified;
-		notified.insert(client.getSocket());
+		notified.insert(selfFd);
 		const std::list<Channel*> &channels = g_host.getChannels();
 		for (std::list<Channel*>::const_iterator it = channels.begin();
 			it != channels.end(); ++it)
 		{
-			if ((*it)->hasUser(client.getSocket()))
+			if (!(*it)->hasUser(selfFd))
+				continue;
+			const std::map<int, Client*> &users = (*it)->getUsers();
+			for (std::map<int, Client*>::const_iterator uit = users.begin();
+				uit != users.end(); ++uit)
 			{
-				const std::map<int, Client*> &users = (*it)->getUsers();
-				for (std::map<int, Client*>::const_iterator uit = users.begin();
-					uit != users.end(); ++uit)
-				{
-					if (notified.find(uit->first) != notified.end())
-						continue;
-					notified.insert(uit->first);
+				if (uit->second && notified.insert(uit->first).second)
 					reply(*uit->second, nickLine);
-				}
 			}
 		}
-
-		reply(client, ":" + oldMask + " NICK " + newNick);
+		reply(client, nickLine);
 	}
 	else
 	{
@@ -431,7 +319,9 @@ void CommandDispatcher::handleQuit(Client& client, const Message& msg)
 	std::string errorLine = ":" + NetworkHost::name + " ERROR :Closing connection: " + reason + "\r\n";
 	client.sendNow(errorLine);
 
-	client.kill(reason);
+	std::string quitLine = ":" + client.mask() + " QUIT :" + reason + "\r\n";
+	purgeClientFromChannels(&client, quitLine);
+	handleClientLeave(&client);
 }
 
 void CommandDispatcher::handleJoin(Client& client, const Message& msg)
@@ -476,8 +366,7 @@ void CommandDispatcher::handleJoin(Client& client, const Message& msg)
 	bool isFirstUser = channel->getUsers().empty();
 
 	Channel::Mode inviteMode = Channel::INVITEONLY;
-	std::string mask = client.mask();
-	if (channel->isModeSet(inviteMode) && !channel->isInvited(mask))
+	if (channel->isModeSet(inviteMode) && !channel->isInvited(&client))
 	{
 		Logger::debug << client << " denied JOIN " << *channel << " (invite-only)" << std::endl;
 		reply(client, ERR_INVITEONLYCHAN(target, NetworkHost::name, channelName));
@@ -568,8 +457,13 @@ void CommandDispatcher::handlePart(Client& client, const Message& msg)
 	std::string reason = (params.size() > 1) ? params[1] : "Leaving";
 	std::string partLine = ":" + client.mask() + " PART " + channelName + " :" + reason + "\r\n";
 	Logger::info << client << " parted " << *channel << ": " << reason << std::endl;
-	client.queueSend(partLine);
-	channel->rmUser(&client, partLine);
+	channel->broadcast(partLine);
+	channel->rmUser(&client);
+	if (channel->getUsers().empty())
+	{
+		Logger::info << "Removing empty channel " << *channel << std::endl;
+		g_host.rmChannel(channel);
+	}
 }
 
 void CommandDispatcher::handlePrivmsg(Client& client, const Message& msg)
@@ -622,7 +516,7 @@ void CommandDispatcher::handlePrivmsg(Client& client, const Message& msg)
 	}
 	else
 	{
-		Client *targetClient = findClientByNick(targetName);
+		Client *targetClient = g_host.getClient(targetName);
 		if (!targetClient)
 		{
 			reply(client, ERR_NOSUCHNICK(target, NetworkHost::name, targetName));
@@ -667,7 +561,7 @@ void CommandDispatcher::handleNotice(Client& client, const Message& msg)
 	}
 	else
 	{
-		Client *targetClient = findClientByNick(targetName);
+		Client *targetClient = g_host.getClient(targetName);
 		if (!targetClient)
 			return;  // silent — no ERR_NOSUCHNICK
 		reply(*targetClient, line);
@@ -873,7 +767,13 @@ void CommandDispatcher::handleMode(Client& client, const Message& msg)
 			}
 			case 'o':
 			{
-				Client *targetClient = findClientByNick(arg);
+				if (argIndex >= params.size())
+				{
+					reply(client, ERR_NEEDMOREPARAMS(target, NetworkHost::name, "MODE"));
+					return;
+				}
+				std::string nick = params[argIndex++];
+				Client *targetClient = g_host.getClient(nick);
 				if (!targetClient)
 				{
 					reply(client, ERR_NOSUCHNICK(target, NetworkHost::name, arg));
@@ -884,10 +784,16 @@ void CommandDispatcher::handleMode(Client& client, const Message& msg)
 					reply(client, ERR_USERNOTINCHANNEL(target, NetworkHost::name, arg, modeTarget));
 					continue;
 				}
-				if (add)
+				if (add) {
 					channel->addOperator(targetClient);
-				else
+					Logger::info << "Promoted " << *targetClient << " to operator on " << *channel << std::endl;
+				} else {
 					channel->rmOperator(targetClient);
+					Logger::info << "Demoted " << *targetClient << " from operator on " << *channel << std::endl;
+				}
+				if (!outArgs.empty())
+					outArgs += " ";
+				outArgs += nick;
 				break;
 			}
 			default:
@@ -1019,7 +925,7 @@ void CommandDispatcher::handleInvite(Client& client, const Message& msg)
 		return;
 	}
 
-	Client *targetClient = findClientByNick(nick);
+	Client *targetClient = g_host.getClient(nick);
 	if (!targetClient)
 	{
 		reply(client, ERR_NOSUCHNICK(target, NetworkHost::name, nick));
@@ -1031,8 +937,7 @@ void CommandDispatcher::handleInvite(Client& client, const Message& msg)
 		return;
 	}
 
-	std::string mask = targetClient->mask();
-	channel->invite(mask);
+	channel->invite(targetClient);
 	Logger::info << client << " invited " << *targetClient
 		<< " to " << *channel << std::endl;
 	reply(*targetClient, ":" + client.mask() + " INVITE " + nick + " " + channelName);
@@ -1071,7 +976,7 @@ void CommandDispatcher::handleKick(Client& client, const Message& msg)
 		return;
 	}
 
-	Client *targetClient = findClientByNick(nick);
+	Client *targetClient = g_host.getClient(nick);
 	if (!targetClient)
 	{
 		reply(client, ERR_NOSUCHNICK(target, NetworkHost::name, nick));
@@ -1086,17 +991,17 @@ void CommandDispatcher::handleKick(Client& client, const Message& msg)
 	std::string line = ":" + client.mask() + " KICK " + channelName + " " + nick + " :" + reason + "\r\n";
 	Logger::info << client << " kicked " << *targetClient
 		<< " from " << *channel << ": " << reason << std::endl;
-	targetClient->queueSend(line); // the kicked user must receive the KICK line, shout it stay?
+	g_host.enqueueSend(targetClient, line);
 	channel->rmUser(targetClient, line);
+	if (channel->getUsers().empty())
+	{
+		Logger::info << "Removing empty channel " << *channel << std::endl;
+		g_host.rmChannel(channel);
+	}
 }
 
-Client* CommandDispatcher::findClientByNick(const std::string& nick)
-{
-	return (g_host.getClient(nick, NULL));
-}
 
 void CommandDispatcher::reply(Client& client, const std::string& message)
 {
-	std::string line = message + "\r\n";
-	EventQueue::push(new ClientSendEvent(&client, line));
+	g_host.enqueueSend(&client, message + "\r\n");
 }
