@@ -660,7 +660,6 @@ void CommandDispatcher::handleMode(Client& client, const Message& msg)
 		reply(client, ERR_NOSUCHCHANNEL(target, NetworkHost::name, modeTarget));
 		return;
 	}
-	// to silence MODE #channel b
 	if (params.size() == 2 && params[1] == "b")
 	{
 		reply(client, RPL_ENDOFBANLIST(target, NetworkHost::name, modeTarget));
@@ -677,62 +676,38 @@ void CommandDispatcher::handleMode(Client& client, const Message& msg)
 		return;
 
 	bool add = true;
-	if (modes[0] == '+')
-		add = true;
-	else if (modes[0] == '-')
-		add = false;
-	else
-		return;
-
+	char lastAppliedSign = '\0';
 	size_t argIndex = 2;
 	std::string outModes;
 	std::string outArgs;
-	char lastSign = '\0';
 
-	for (size_t i = 1; i < modes.size(); ++i)
+	for (size_t i = 0; i < modes.size(); ++i)
 	{
 		char c = modes[i];
 
-		// direction toggle
 		if (c == '+' || c == '-')
 		{
 			add = (c == '+');
 			continue;
 		}
 
-		// argument consumer
-		// Returns the next argument from the param list, or sends an error and returns empty on underflow (caller must skip).
 		std::string arg;
-		bool argOk = true;
-		if (c == 'k' || c == 'l' || c == 'o')
-		{
-			if (add || c == 'o')
-			{
-				if (argIndex < params.size())
-					arg = params[argIndex++];
-				else
-				{
-					reply(client, ERR_NEEDMOREPARAMS(target, NetworkHost::name, "MODE"));
-					argOk = false;
-				}
-			}
-		}
-		if (!argOk)
-			continue;
+		bool applied = false;
 
-		// flag application
 		switch (c)
 		{
 			case 'i':
 			{
 				Channel::Mode m = Channel::INVITEONLY;
 				channel->setMode(m, add);
+				applied = true;
 				break;
 			}
 			case 't':
 			{
 				Channel::Mode m = Channel::PROTECTEDTOPIC;
 				channel->setMode(m, add);
+				applied = true;
 				break;
 			}
 			case 'k':
@@ -740,6 +715,12 @@ void CommandDispatcher::handleMode(Client& client, const Message& msg)
 				Channel::Mode m = Channel::KEY;
 				if (add)
 				{
+					if (argIndex >= params.size())
+					{
+						reply(client, ERR_NEEDMOREPARAMS(target, NetworkHost::name, "MODE"));
+						break;
+					}
+					arg = params[argIndex++];
 					channel->setKey(arg);
 					channel->setMode(m, true);
 				}
@@ -748,6 +729,7 @@ void CommandDispatcher::handleMode(Client& client, const Message& msg)
 					channel->clearKey();
 					channel->setMode(m, false);
 				}
+				applied = true;
 				break;
 			}
 			case 'l':
@@ -755,6 +737,12 @@ void CommandDispatcher::handleMode(Client& client, const Message& msg)
 				Channel::Mode m = Channel::USERLIMIT;
 				if (add)
 				{
+					if (argIndex >= params.size())
+					{
+						reply(client, ERR_NEEDMOREPARAMS(target, NetworkHost::name, "MODE"));
+						break;
+					}
+					arg = params[argIndex++];
 					int limit = std::atoi(arg.c_str());
 					if (limit < 0)
 						limit = 0;
@@ -766,6 +754,7 @@ void CommandDispatcher::handleMode(Client& client, const Message& msg)
 					channel->clearUserLimit();
 					channel->setMode(m, false);
 				}
+				applied = true;
 				break;
 			}
 			case 'o':
@@ -773,48 +762,49 @@ void CommandDispatcher::handleMode(Client& client, const Message& msg)
 				if (argIndex >= params.size())
 				{
 					reply(client, ERR_NEEDMOREPARAMS(target, NetworkHost::name, "MODE"));
-					return;
+					break;
 				}
-				std::string nick = params[argIndex++];
-				Client *targetClient = g_host.getClient(nick);
+				arg = params[argIndex++];
+				Client *targetClient = g_host.getClient(arg);
 				if (!targetClient)
 				{
 					reply(client, ERR_NOSUCHNICK(target, NetworkHost::name, arg));
-					continue;
+					break;
 				}
 				if (!channel->hasUser(targetClient->getSocket()))
 				{
 					reply(client, ERR_USERNOTINCHANNEL(target, NetworkHost::name, arg, modeTarget));
-					continue;
+					break;
 				}
-				if (add) {
+				if (add)
+				{
 					channel->addOperator(targetClient);
 					Logger::info << "Promoted " << *targetClient << " to operator on " << *channel << std::endl;
-				} else {
+				}
+				else
+				{
 					channel->rmOperator(targetClient);
 					Logger::info << "Demoted " << *targetClient << " from operator on " << *channel << std::endl;
 				}
-				if (!outArgs.empty())
-					outArgs += " ";
-				outArgs += nick;
+				applied = true;
 				break;
 			}
 			default:
 			{
-				// Unknown mode character: report 472, skip it.
 				std::string charStr(1, c);
 				reply(client, ERR_UNKNOWNMODE(target, NetworkHost::name, charStr));
-				continue;
+				break;
 			}
 		}
 
-		// record successful change
-		// continue in the default case prevents reaching here for unknown flags, so only valid modes appear in the output.
-		char currentSign = add ? '+' : '-';
-		if (currentSign != lastSign)
+		if (!applied)
+			continue;
+
+		char sign = add ? '+' : '-';
+		if (sign != lastAppliedSign)
 		{
-			outModes += currentSign;
-			lastSign = currentSign;
+			outModes += sign;
+			lastAppliedSign = sign;
 		}
 		outModes += c;
 
