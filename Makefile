@@ -8,7 +8,7 @@ UTILDIR = util
 UTIL = LogChannel.cpp Logger.cpp
 
 SRCDIR = src
-SRC = main.cpp CommandDispatcher.cpp \
+SRC = main.cpp core/CommandDispatcher.cpp \
 		$(patsubst %, $(MSGDIR)/%, $(MSG)) \
 		$(patsubst %, $(NETDIR)/%, $(NET)) \
 		$(patsubst %, $(UTILDIR)/%, $(UTIL))
@@ -18,7 +18,7 @@ OBJ = $(patsubst %.cpp, $(OBJDIR)/%.o, $(SRC))
 
 NAME = ircserv
 
-CFLAGS = -Wall -Wextra -Werror -std=c++98 -MD -MP
+CFLAGS = -Wall -Wextra -Werror -std=c++98 -MD -MP -Isrc
 DEBUGFLAGS = -g -fsanitize=address #-fno-omit-frame-pointer
 RM = rm -f
 

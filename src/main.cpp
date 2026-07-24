@@ -1,6 +1,6 @@
 
 #include "networking/NetworkHost.hpp"
-#include "CommandDispatcher.hpp"
+#include "./core/CommandDispatcher.hpp"
 #include "util/Logger.hpp"
 #include <csignal>
 #include <cstdlib>

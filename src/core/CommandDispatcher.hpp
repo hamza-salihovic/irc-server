@@ -1,8 +1,8 @@
 #ifndef COMMANDDISPATCHER_HPP
 # define COMMANDDISPATCHER_HPP
 
-#include "./networking/Client.hpp"
-#include "./messages/Message.hpp"
+#include "../networking/Client.hpp"
+#include "../messages/Message.hpp"
 #include <map>
 #include <string>
 

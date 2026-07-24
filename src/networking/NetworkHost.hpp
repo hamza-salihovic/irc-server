@@ -10,7 +10,7 @@
 # define NETWORK_HOST_HPP
 
 #include "Channel.hpp"
-#include "../CommandDispatcher.hpp"
+#include "../core/CommandDispatcher.hpp"
 #include <netinet/in.h>
 #include <map>
 #include <list>

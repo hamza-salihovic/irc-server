@@ -1,5 +1,5 @@
 #include "CommandDispatcher.hpp"
-#include "./networking/Client.hpp"
+#include "../networking/Client.hpp"
 #include "./networking/NetworkHost.hpp"
 #include "Replies.hpp"
 #include "util/Logger.hpp"
