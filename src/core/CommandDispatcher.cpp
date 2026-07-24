@@ -612,8 +612,11 @@ void CommandDispatcher::handleMode(Client& client, const Message& msg)
 			if (channel->isModeSet(m))
 			{
 				activeModes += 'k';
-				if (!modeArgs.empty()) modeArgs += " ";
-				modeArgs += channel->getKey();
+				if (channel->hasUser(client.getSocket()))
+				{
+					if (!modeArgs.empty()) modeArgs += " ";
+					modeArgs += channel->getKey();
+				}
 			}
 
 			m = Channel::USERLIMIT;
