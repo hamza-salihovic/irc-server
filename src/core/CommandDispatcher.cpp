@@ -715,6 +715,11 @@ void CommandDispatcher::handleMode(Client& client, const Message& msg)
 					reply(client, ERR_NEEDMOREPARAMS(target, NetworkHost::name, "MODE"));
 					argOk = false;
 				}
+				if (argOk && !arg.empty() && arg[0] != '+' && arg[0] != '-')
+				{
+					reply(client, ERR_UNKNOWNMODE(target, NetworkHost::name, std::string(1, c)));
+					argOk = false;
+				}
 			}
 		}
 		if (!argOk)
