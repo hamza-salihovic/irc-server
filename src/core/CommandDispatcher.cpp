@@ -1,6 +1,7 @@
 #include "CommandDispatcher.hpp"
 #include "../networking/Client.hpp"
 #include "../networking/NetworkHost.hpp"
+#include "../networking/Channel.hpp"
 #include "Replies.hpp"
 #include "util/Logger.hpp"
 #include <iostream>
@@ -344,23 +345,16 @@ void CommandDispatcher::handleJoin(Client& client, const Message& msg)
 
 	if (!channel)
 	{
-		try
+		if (!Channel::isValidName(channelName))
 		{
-			channel = new Channel(channelName);
-			g_host.addChannel(channel);
-			Logger::info << "Created channel " << *channel << " for " << client << std::endl;
-		}
-		catch (const std::exception &e)
-		{
-			if (channel && !g_host.getChannel(channelName))
-			{
-				delete channel;
-			}
 			Logger::warn << "Failed to create channel \"" << channelName
-				<< "\": " << e.what() << std::endl;
+				<< "\": invalid name" << std::endl;
 			reply(client, ERR_NOSUCHCHANNEL(target, NetworkHost::name, channelName));
 			return;
 		}
+		channel = new Channel(channelName);
+		g_host.addChannel(channel);
+		Logger::info << "Created channel " << *channel << " for " << client << std::endl;
 	}
 
 	bool isFirstUser = channel->getUsers().empty();

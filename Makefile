@@ -2,7 +2,7 @@ MSGDIR = messages
 MSG = Message.cpp
 
 NETDIR = networking
-NET = Channel.cpp Client.cpp NetworkHost.cpp
+NET = Channel.cpp Client.cpp NetworkHost.cpp g_host.cpp
 
 UTILDIR = util
 UTIL = LogChannel.cpp Logger.cpp
