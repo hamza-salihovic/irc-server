@@ -16,8 +16,8 @@
  * status as disconnected.
  */
 Client::Client() :
-_connected(false),  _markedForDeath(false), _needsEpollOut(false),
-_hasEpollFlagChanged(false),  _socket(-1), _events(EPOLLOUT),
+_connected(false),  _markedForDeath(false),
+_socket(-1), _events(0),
 registered(false), passReceived(false), nickReceived(false), userReceived(false){
     struct sockaddr tmpaddr;
     addr = tmpaddr;
@@ -153,20 +153,19 @@ ssize_t Client::send() {
     ssize_t total = 0;
     while (!_bufferOut.empty()) {
         ssize_t size = rawSend(_bufferOut.front());
-        if (size == -1)
-            break;
+        if (size < 0)
+            return (-1);
+        if (size == 0)
+            break; // EAGAIN — keep remainder queued
         total += size;
         if (size == static_cast<ssize_t>(_bufferOut.front().size())) {
             _bufferOut.pop_front();
-            continue;                          // keep draining the queue
+            continue;
         }
-        _bufferOut.front() = _bufferOut.front().substr(size);
-        break;                                  // partial write, stop for now
+        _bufferOut.front() = _bufferOut.front().substr(static_cast<size_t>(size));
+        break;
     }
 
-    bool stillPending = !_bufferOut.empty();
-    _hasEpollFlagChanged = (stillPending != _needsEpollOut);
-    _needsEpollOut = stillPending;
     return (total);
 }
 
@@ -185,11 +184,11 @@ ssize_t Client::send() {
 ssize_t Client::rawSend(const std::string &data)
 {
     ssize_t size = ::send(_socket, data.c_str(), data.size(), 0);
-    if (size == -1 && !(errno == EAGAIN || errno == EWOULDBLOCK)) // if errno == EAGAIN/EWOULDBLOCK, operation would block socket, retry later
-    {
+    if (size < 0) {
+        if (errno == EAGAIN || errno == EWOULDBLOCK)
+            return (0);
         Logger::warn << "Error sending data to client " << *this << std::endl;
-        _events = _events & ~EPOLLOUT;
-        return (size);
+        return (-1);
     }
 
     Logger::debug << "Sent " << size << " bytes to " << *this << std::endl;
@@ -278,14 +277,14 @@ ssize_t Client::recv() {
     }
     if (!canRecv()) {
         Logger::warn << "Client " << *this << " is not ready to receive" << std::endl;
-        return (-1);
+        return (-2);
     }
     char buffer[CLIENT_RECVSIZE + 1];
     ssize_t amount = ::recv(_socket, buffer, CLIENT_RECVSIZE, 0);
     _events = _events & ~EPOLLIN;
     if (amount < 0) {
         if (errno == EAGAIN || errno == EWOULDBLOCK)
-            return (0);
+            return (-2);
         Logger::warn << "Error receiving data from client " << *this << std::endl;
         return (-1);
     }
@@ -319,40 +318,18 @@ ssize_t Client::recv() {
     return (amount);
 }
 
-/**
- * \brief check if `EPOLLOUT` is set.
- */
 
-/**
- * @brief Check if a client can be received from
- * 
- * Check if a client can be reseived from by checking
- * the events stored in its pollFd.revents.
- *
- * @return The receive status of the client
- * @retval true if the client can be received from
- * @retval false if the client can not be received from 
- */
 bool Client::canRecv() const {
     return (_events & EPOLLIN);
 }
 
-/**
- * @brief Check if a client had a poll error
- * 
- * Check if a client had an error during the last time
- * its socket was polled using the events stored in its
- * pollFd.revents.
- *
- * Currently the following errors are checked: POLLHUP, POLLERR.
- *
- * @return The error status of the client
- * @retval true if the client had an error
- * @retval false if the client did not have an error 
- */
+bool Client::hasError() const {
+    return (_events & (EPOLLERR | EPOLLHUP));
+}
+
 /**
  * @brief Set the events of the client
- * 
+ *
  * Set the poll events of the client.
  * Only use this with values returned by
  * epoll() that you verified concern this
@@ -360,6 +337,7 @@ bool Client::canRecv() const {
  *
  * @param events event mask to set
  */
+
 void Client::setEvents(uint32_t events) {
     _events = events;
 }
@@ -387,17 +365,6 @@ bool Client::isMarkedForDeath() const {
 }
 
 
-bool Client::needsEpollout() const {
-    return (_needsEpollOut);
-}
-
-void Client::resetEpollFlagChanged() {
-    _hasEpollFlagChanged = false;
-}
-
-bool Client::hasEpollFlagChanged() const {
-    return _hasEpollFlagChanged;
-}
 
 /**
  * @brief Write a client's data to an ostream

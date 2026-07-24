@@ -51,8 +51,7 @@ class Client {
     private:
         bool _connected;
         bool _markedForDeath;
-        bool _needsEpollOut;
-        bool _hasEpollFlagChanged;
+
 
         std::deque<std::string> _bufferOut;
         std::deque<std::string> _bufferIn;
@@ -98,6 +97,7 @@ class Client {
         ssize_t recv();
 
         bool canRecv() const;
+        bool hasError() const;
         void setEvents(uint32_t events);
 
         std::string mask() const;
@@ -105,9 +105,6 @@ class Client {
         void markForDeath();
         bool isMarkedForDeath() const;
 
-        bool needsEpollout() const;
-        void resetEpollFlagChanged();
-        bool hasEpollFlagChanged() const;
 };
 
 std::ostream &operator<<(std::ostream &stream, const Client &client);

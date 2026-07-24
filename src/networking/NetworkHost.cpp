@@ -257,6 +257,11 @@ int NetworkHost::poll() {
     struct epoll_event events[MAX_POLLEVENTS] = {};
     int pollRet = epoll_wait(_epollFd, events, MAX_POLLEVENTS, NetworkHost::pollTimeout);
 
+    if (pollRet < 0) {
+        if (errno == EINTR)
+            return (0);
+        return (-1);
+    }
     if (pollRet == 0)
         return (pollRet);
 
@@ -365,24 +370,32 @@ Client *NetworkHost::getClient(const std::string &nick) {
 void NetworkHost::recvClients() {
     for (std::map<int, Client*>::iterator iter = _plebs.begin(); iter != _plebs.end(); ++iter) {
         Client *client = iter->second;
-        if (!client || client->isMarkedForDeath() || !client->canRecv())
+        if (!client || client->isMarkedForDeath())
+            continue;
+        // HUP/ERR with no readable data → drop. If EPOLLIN is set, drain first.
+        if (client->hasError() && !client->canRecv()) {
+            Logger::info << "Disconnecting " << *client << " (epoll error/hangup)" << std::endl;
+            handleClientLeave(client);
+            continue;
+        }
+        if (!client->canRecv())
             continue;
 
         Logger::debug << "Receiving from client " << *client << std::endl;
         int recvAmount = client->recv();
         if (recvAmount == 0) {
-            Logger::debug << "Received 0 bytes from " << *client << ", disconnecting..." << std::endl;
+            Logger::debug << "Peer closed connection on " << *client << std::endl;
             Logger::info << "Disconnecting " << *client << std::endl;
             handleClientLeave(client);
             continue;
         }
+        if (recvAmount == -2)
+            continue; // not ready / EAGAIN
         if (recvAmount < 0) {
             Logger::warn << "Recv error on client " << *client << std::endl;
             handleClientLeave(client);
             continue;
         }
-        if (recvAmount == 0)
-            continue;
 
         while (client->hasCompleteIncoming()) {
             std::string incoming = client->getIncoming();
@@ -395,18 +408,22 @@ void NetworkHost::recvClients() {
 /**
  * @brief Send to all available clients.
  *
- * Send queued messages to all clients whose sockets are
- * write-ready as determined by NetworkHost::poll() using
- * Client::send().
+ * Flush pending outbound queues. Sockets are nonblocking; EAGAIN
+ * leaves data queued and EPOLLOUT armed for the next writable wake.
  */
 void NetworkHost::sendClients() {
     for (std::map<int, Client*>::iterator iter = _plebs.begin(); iter != _plebs.end(); ++iter) {
         Client *client = iter->second;
         if (!client || client->isMarkedForDeath() || !client->hasPendingOut())
             continue;
+        if (client->hasError()) {
+            Logger::info << "Disconnecting " << *client << " (epoll error/hangup)" << std::endl;
+            handleClientLeave(client);
+            continue;
+        }
 
         ssize_t amount = client->send();
-        if (amount < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+        if (amount < 0) {
             Logger::warn << "Write error on " << *client << ", disconnecting..." << std::endl;
             handleClientLeave(client);
             continue;
