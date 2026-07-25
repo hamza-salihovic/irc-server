@@ -708,7 +708,8 @@ void CommandDispatcher::handleMode(Client& client, const Message& msg)
 				reply(client, ERR_USERSDONTMATCH(target, NetworkHost::name));
 				return;
 			}
-			reply(client, RPL_UMODEIS(target, NetworkHost::name, "+i"));
+			// No user-modes implemented; report empty set.
+			reply(client, RPL_UMODEIS(target, NetworkHost::name, "+"));
 			return;
 		}
 	}
@@ -719,8 +720,8 @@ void CommandDispatcher::handleMode(Client& client, const Message& msg)
 			reply(client, ERR_USERSDONTMATCH(target, NetworkHost::name));
 			return;
 		}
-		std::string modeStr = params[1];
-		reply(client, ":" + client.mask() + " MODE " + client.nick + " " + modeStr);
+		// Ignore umode changes; do not ACK/echo (avoids fake "Mode change [+i]").
+		(void)params;
 		return;
 	}
 	Channel *channel = g_host.getChannel(modeTarget);
