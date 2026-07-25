@@ -58,7 +58,6 @@ void NetworkHost::setPassword(std::string& password)
 
 bool NetworkHost::setNonBlocking(int fd)
 {
-	// 42 subject: fcntl only as fcntl(fd, F_SETFL, O_NONBLOCK) — no F_GETFL.
 	return ::fcntl(fd, F_SETFL, O_NONBLOCK) == 0;
 }
 
