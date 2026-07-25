@@ -20,7 +20,7 @@ inline std::string RPL_CREATED(const std::string& nick, const std::string& host,
 
 inline std::string RPL_MYINFO(const std::string& nick, const std::string& host)
 {
-	return (":" + host + " 004 " + nick + " " + host + " 1.0 o o");
+	return (":" + host + " 004 " + nick + " " + host + " 1.0 o itkol");
 }
 
 inline std::string RPL_NOTOPIC(const std::string& client, const std::string& host, const std::string& channel)

@@ -24,6 +24,7 @@ public:
 	bool passReceived;
 	bool nickReceived;
 	bool userReceived;
+	bool capNegotiating;
 
 	Client();
 	explicit Client(NetworkHost& host);

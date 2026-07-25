@@ -166,7 +166,8 @@ void CommandDispatcher::tryCompleteRegistration(Client& client)
 {
 	if (client.registered)
 		return;
-	if ((client.passReceived || _serverPassword == "") && client.nickReceived && client.userReceived)
+	if ((client.passReceived || _serverPassword == "") && client.nickReceived && client.userReceived
+		&& !client.capNegotiating)
 	{
 		client.registered = true;
 		Logger::info << "Client registered: " << client << std::endl;
@@ -188,17 +189,29 @@ void CommandDispatcher::handleCap(Client& client, const Message& msg)
 {
 	const Message::t_params &params = msg.getParams();
 	std::string subcommand = params.empty() ? "" : params[0];
+	for (std::string::size_type i = 0; i < subcommand.size(); ++i)
+		subcommand[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(subcommand[i])));
+
+	if (!client.registered)
+		client.capNegotiating = true;
 
 	if (subcommand == "LS")
 	{
-		std::string r = ":" + NetworkHost::name + " CAP * LS :";
-		reply(client, r);
+		reply(client, ":" + NetworkHost::name + " CAP * LS :");
+	}
+	else if (subcommand == "LIST")
+	{
+		reply(client, ":" + NetworkHost::name + " CAP * LIST :");
 	}
 	else if (subcommand == "REQ")
 	{
 		std::string capParam = (params.size() > 1) ? params[1] : "";
-		std::string r = ":" + NetworkHost::name + " CAP * NAK :" + capParam;
-		reply(client, r);
+		reply(client, ":" + NetworkHost::name + " CAP * NAK :" + capParam);
+	}
+	else if (subcommand == "END")
+	{
+		client.capNegotiating = false;
+		tryCompleteRegistration(client);
 	}
 }
 
