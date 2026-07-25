@@ -66,7 +66,7 @@ namespace
 
 	bool isValidNick(const std::string& nick)
 	{
-		if (nick.empty() || nick.size() > 30)
+		if (nick.empty() || nick.size() > 9)
 			return (false);
 		const std::string special = "[]\\`_^{|}";
 		if (!std::isalpha(static_cast<unsigned char>(nick[0]))
