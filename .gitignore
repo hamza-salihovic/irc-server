@@ -1,0 +1,34 @@
+# Executable
+ircserv
+
+# Compiler artifacts
+obj
+*.o
+*.d
+*.plist
+
+# Documentation artifacts
+Doxyfile
+DoxygenLayout.xml
+docs
+
+# Other
+*.log
+*.swp
+assets
+learning-records
+lessons
+MISSION.md
+compile_commands.json
+tests/__pycache__
+NOTES.md
+RESOURCES.md
+reference
+.devcontainer/devcontainer.json
+skills-lock.json
+.agents
+.cache
+.claude
+.clean-room
+.devcontainer
+.serena
