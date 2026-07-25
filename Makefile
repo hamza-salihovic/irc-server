@@ -1,61 +1,42 @@
-MSGDIR = messages
-MSG = Message.cpp
+NAME		= ircserv
 
-NETDIR = networking
-NET = Channel.cpp Client.cpp NetworkHost.cpp g_host.cpp
+CXX			= c++
+CXXFLAGS	= -Wall -Wextra -Werror -std=c++98 -MD -MP -Isrc
 
-UTILDIR = util
-UTIL = LogChannel.cpp Logger.cpp
+SRCDIR		= src
+OBJDIR		= obj
 
-SRCDIR = src
-SRC = main.cpp core/CommandDispatcher.cpp \
-		$(patsubst %, $(MSGDIR)/%, $(MSG)) \
-		$(patsubst %, $(NETDIR)/%, $(NET)) \
-		$(patsubst %, $(UTILDIR)/%, $(UTIL))
+SRC			= \
+	main.cpp \
+	core/CommandDispatcher.cpp \
+	messages/Message.cpp \
+	networking/Channel.cpp \
+	networking/Client.cpp \
+	networking/NetworkHost.cpp \
+	networking/g_host.cpp \
+	util/LogChannel.cpp \
+	util/Logger.cpp
 
-OBJDIR = obj
-OBJ = $(patsubst %.cpp, $(OBJDIR)/%.o, $(SRC))
+OBJ			= $(addprefix $(OBJDIR)/,$(SRC:.cpp=.o))
+DEP			= $(OBJ:.o=.d)
 
-NAME = ircserv
-
-CFLAGS = -Wall -Wextra -Werror -std=c++98 -MD -MP -Isrc
-DEBUGFLAGS = -g -fsanitize=address #-fno-omit-frame-pointer
-RM = rm -f
-
-.PHONY = all clean fclean re docs
-.DEFAULT_GOAL = all
+.PHONY: all clean fclean re
 
 all: $(NAME)
 
-$(OBJ): $(OBJDIR)/%.o : $(SRCDIR)/%.cpp
-	@mkdir -p $(dir $@)
-	c++ $(CFLAGS) -c $< -o $@
-
 $(NAME): $(OBJ)
-	@echo "Linking executable..."
-	c++ $(CFLAGS) $(OBJ) -o $@
-	@echo "Done!"
+	$(CXX) $(CXXFLAGS) $(OBJ) -o $@
+
+$(OBJDIR)/%.o: $(SRCDIR)/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 clean:
-	$(RM)r $(OBJDIR)
+	rm -rf $(OBJDIR)
 
 fclean: clean
-	$(RM) $(NAME)
+	rm -f $(NAME)
 
 re: fclean all
 
-docs: FORCE
-ifeq (,$(wildcard Doxyfile))
-	@echo "Generating template Doxyfile..."
-	@doxygen -g
-	@echo "A template Doxyfile has been generated."
-	@echo "Please fill it out to generate documentation."
-else
-	doxygen Doxyfile
-endif
-
-FORCE: ;
-
-analyze:
-	c++ --analyze $(patsubst %, $(SRCDIR)/%, $(SRC))
-	$(RM) *.plist
+-include $(DEP)

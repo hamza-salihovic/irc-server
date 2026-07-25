@@ -60,7 +60,6 @@ make
 | `make clean`        | Remove `obj/`                          |
 | `make fclean`       | `clean` + remove `ircserv`             |
 | `make re`           | `fclean` then `all`                    |
-| `make analyze`      | Run `c++ --analyze` on sources         |
 
 Flags: `-Wall -Wextra -Werror -std=c++98 -MD -MP -Isrc`. \
 Isrc just there for including headers from `src/`.

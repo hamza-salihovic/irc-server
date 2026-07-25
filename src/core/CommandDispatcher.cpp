@@ -3,7 +3,7 @@
 #include "../networking/NetworkHost.hpp"
 #include "../networking/Channel.hpp"
 #include "Replies.hpp"
-#include "util/Logger.hpp"
+#include "../util/Logger.hpp"
 #include <iostream>
 #include <cstdlib>
 #include <sstream>
