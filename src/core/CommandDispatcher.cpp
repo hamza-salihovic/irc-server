@@ -216,7 +216,7 @@ void CommandDispatcher::handlePass(Client& client, const Message& msg)
 		reply(client, ERR_NEEDMOREPARAMS(target, NetworkHost::name, "PASS"));
 		return;
 	}
-	if (msg.getParams()[0] != _serverPassword)
+	if (!_serverPassword.empty() && msg.getParams()[0] != _serverPassword)
 	{
 		Logger::warn << "Password mismatch from " << client << std::endl;
 		reply(client, ERR_PASSWDMISMATCH(target, NetworkHost::name));
