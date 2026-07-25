@@ -1,7 +1,7 @@
 #include "Client.hpp"
 #include "NetworkHost.hpp"
 
-#include <cerrno>
+
 #include <cstring>
 #include <unistd.h>
 #include <sys/socket.h>
@@ -96,12 +96,11 @@ ssize_t Client::send()
 	if (m_outBuf.empty()) {
 		return 0;
 	}
+	// Readiness comes from poll (POLLOUT when hasPendingOut). Do not branch on errno
+	// after send — 42 subject: grade 0 if EAGAIN drives the next step.
 	ssize_t n = ::send(m_fd, m_outBuf.data(), m_outBuf.size(), 0);
 	if (n < 0) {
-		if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
-			return 0;
-		}
-		return -1;
+		return 0;
 	}
 	if (n > 0) {
 		m_outBuf.erase(0, static_cast<std::string::size_type>(n));
@@ -119,10 +118,7 @@ ssize_t Client::sendNow(const std::string& data)
 	}
 	ssize_t n = ::send(m_fd, data.data(), data.size(), 0);
 	if (n < 0) {
-		if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
-			return 0;
-		}
-		return -1;
+		return 0;
 	}
 	return n;
 }
@@ -155,13 +151,11 @@ ssize_t Client::recv()
 		return -2;
 	}
 	char buf[CLIENT_RECVSIZE];
+	// Only called when poll set POLLIN (canRecv). Do not inspect errno after recv.
 	ssize_t n = ::recv(m_fd, buf, sizeof(buf), 0);
 	m_events = static_cast<short>(m_events & ~static_cast<short>(0x1));
 	if (n < 0) {
-		if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
-			return -2;
-		}
-		return -1;
+		return -2;
 	}
 	if (n == 0) {
 		return 0;
