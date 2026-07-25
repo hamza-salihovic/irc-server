@@ -13,6 +13,13 @@
 
 class NetworkHost;
 
+
+enum RegistrationState {
+	STATE_AWAITING_PASS,
+	STATE_AWAITING_REGISTRATION,
+	STATE_REGISTERED
+};
+
 class Client {
 public:
 	struct sockaddr_storage addr;
@@ -20,6 +27,7 @@ public:
 	std::string nick;
 	std::string user;
 	std::string realname;
+	RegistrationState regState;
 	bool registered;
 	bool passReceived;
 	bool nickReceived;

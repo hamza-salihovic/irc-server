@@ -8,6 +8,7 @@
 
 Client::Client()
 	: addrlen(0)
+	, regState(STATE_AWAITING_PASS)
 	, registered(false)
 	, passReceived(false)
 	, nickReceived(false)
@@ -24,6 +25,7 @@ Client::Client()
 
 Client::Client(NetworkHost& host)
 	: addrlen(0)
+	, regState(STATE_AWAITING_PASS)
 	, registered(false)
 	, passReceived(false)
 	, nickReceived(false)

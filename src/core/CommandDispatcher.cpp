@@ -146,29 +146,89 @@ void purgeClientFromChannels(Client *client, const std::string &quitLine)
 void CommandDispatcher::dispatch(Client& client, const Message& msg)
 {
 	std::string command = msg.getCommand();
-	std::map<std::string, CommandHandler>::iterator it = _handlers.find(command);
+	std::string target = client.nick.empty() ? "*" : client.nick;
 
+	// CAP / QUIT always; PING pre-reg so clients don't time out mid-handshake.
+	if (command == "CAP" || command == "QUIT" || command == "PING")
+	{
+		std::map<std::string, CommandHandler>::iterator always = _handlers.find(command);
+		if (always != _handlers.end())
+		{
+			Logger::debug << "Dispatching " << command << " from " << client << std::endl;
+			(this->*(always->second))(client, msg);
+		}
+		return;
+	}
+
+	if (client.regState == STATE_AWAITING_PASS)
+	{
+		if (command == "PASS")
+		{
+			Logger::debug << "Dispatching PASS from " << client << std::endl;
+			handlePass(client, msg);
+		}
+		else
+			reply(client, ERR_NOTREGISTERED(target, NetworkHost::name));
+		return;
+	}
+
+	if (client.regState == STATE_AWAITING_REGISTRATION)
+	{
+		if (command == "PASS")
+		{
+			// Already authenticated (or passwordless). Re-PASS after success → 462 when password set.
+			if (!_serverPassword.empty())
+				reply(client, ERR_ALREADYREGISTRED(target, NetworkHost::name));
+			else
+			{
+				Logger::debug << "Dispatching PASS from " << client << std::endl;
+				handlePass(client, msg);
+			}
+			return;
+		}
+		if (command == "NICK" || command == "USER")
+		{
+			std::map<std::string, CommandHandler>::iterator it = _handlers.find(command);
+			if (it != _handlers.end())
+			{
+				Logger::debug << "Dispatching " << command << " from " << client << std::endl;
+				(this->*(it->second))(client, msg);
+			}
+			return;
+		}
+		reply(client, ERR_NOTREGISTERED(target, NetworkHost::name));
+		return;
+	}
+
+	// STATE_REGISTERED
+	if (command == "PASS" || command == "USER")
+	{
+		reply(client, ERR_ALREADYREGISTRED(target, NetworkHost::name));
+		return;
+	}
+
+	std::map<std::string, CommandHandler>::iterator it = _handlers.find(command);
 	if (it != _handlers.end())
 	{
 		Logger::debug << "Dispatching " << command << " from " << client << std::endl;
-		CommandHandler handler = it->second;
-		(this->*handler)(client, msg);
+		(this->*(it->second))(client, msg);
 	}
 	else
 	{
 		Logger::warn << "Unknown command \"" << command << "\" from " << client << std::endl;
-		std::string target = client.nick.empty() ? "*" : client.nick;
 		reply(client, ERR_NOSUCHCOMMAND(target, NetworkHost::name, command));
 	}
 }
 
 void CommandDispatcher::tryCompleteRegistration(Client& client)
 {
-	if (client.registered)
+	if (client.regState == STATE_REGISTERED || client.registered)
 		return;
-	if ((client.passReceived || _serverPassword == "") && client.nickReceived && client.userReceived
-		&& !client.capNegotiating)
+	if (client.regState != STATE_AWAITING_REGISTRATION)
+		return;
+	if (client.nickReceived && client.userReceived && !client.capNegotiating)
 	{
+		client.regState = STATE_REGISTERED;
 		client.registered = true;
 		Logger::info << "Client registered: " << client << std::endl;
 		reply(client, RPL_WELCOME(client.nick, client.user, NetworkHost::name));
@@ -219,7 +279,7 @@ void CommandDispatcher::handlePass(Client& client, const Message& msg)
 {
 	std::string target = client.nick.empty() ? "*" : client.nick;
 
-	if (client.registered)
+	if (client.regState == STATE_REGISTERED || client.registered)
 	{
 		reply(client, ERR_ALREADYREGISTRED(target, NetworkHost::name));
 		return;
@@ -232,10 +292,13 @@ void CommandDispatcher::handlePass(Client& client, const Message& msg)
 	if (!_serverPassword.empty() && msg.getParams()[0] != _serverPassword)
 	{
 		Logger::warn << "Password mismatch from " << client << std::endl;
-		reply(client, ERR_PASSWDMISMATCH(target, NetworkHost::name));
+		// Flush 464 before tear-down; queued reply may never leave the socket.
+		client.sendNow(ERR_PASSWDMISMATCH(target, NetworkHost::name) + "\r\n");
+		handleClientLeave(&client);
 		return;
 	}
 	client.passReceived = true;
+	client.regState = STATE_AWAITING_REGISTRATION;
 	Logger::debug << "Password accepted for " << client << std::endl;
 	tryCompleteRegistration(client);
 }

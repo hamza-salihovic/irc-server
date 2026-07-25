@@ -234,6 +234,10 @@ void NetworkHost::acceptPending()
 		client->connect(cfd);
 		client->addr = ss;
 		client->addrlen = len;
+		if (m_password.empty()) {
+			client->regState = STATE_AWAITING_REGISTRATION;
+			client->passReceived = true;
+		}
 		if (!client->isConnected()) {
 			delete client;
 			continue;
