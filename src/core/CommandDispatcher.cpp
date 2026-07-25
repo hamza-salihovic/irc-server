@@ -595,7 +595,7 @@ void CommandDispatcher::handlePrivmsg(Client& client, const Message& msg)
 		reply(*targetClient, line);
 	}
 }
-void CommandDispatcher::handleNotice(Client& client, const Message& msg)
+void CommandDispatcher::handleNotice(Client& client, const Message& msg) // cppcheck-suppress constParameterCallback
 {
 	if (!client.registered)
 	{
@@ -682,18 +682,17 @@ void CommandDispatcher::handleMode(Client& client, const Message& msg)
 			if (channel->isModeSet(m))
 			{
 				activeModes += 'k';
+				// Key is always the first mode arg when present.
 				if (channel->hasUser(client.getSocket()))
-				{
-					if (!modeArgs.empty()) modeArgs += " ";
-					modeArgs += channel->getKey();
-				}
+					modeArgs = channel->getKey();
 			}
 
 			m = Channel::USERLIMIT;
 			if (channel->isModeSet(m))
 			{
 				activeModes += 'l';
-				if (!modeArgs.empty()) modeArgs += " ";
+				if (!modeArgs.empty())
+					modeArgs += " ";
 				std::ostringstream oss;
 				oss << channel->getUserLimit();
 				modeArgs += oss.str();

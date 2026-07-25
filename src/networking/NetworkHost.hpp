@@ -30,7 +30,6 @@ public:
 
 	void setPort(int port);
 	void setPassword(const std::string& password);
-	void setPassword(std::string& password);
 
 	ConnStatus open();
 	bool isOpen() const;

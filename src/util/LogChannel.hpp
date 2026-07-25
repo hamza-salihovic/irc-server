@@ -38,7 +38,7 @@ class LogChannel {
         typedef std::char_traits<CharT> Traits;
 
         LogChannel();
-        LogChannel(std::ostream &stream = std::cout, const std::string &prefix = "", const std::string &suffix = "", const bool active = true);
+        explicit LogChannel(std::ostream &stream = std::cout, const std::string &prefix = "", const std::string &suffix = "", const bool active = true);
         LogChannel(const LogChannel &other);
         LogChannel &operator=(const LogChannel &other);
         ~LogChannel();
@@ -46,10 +46,10 @@ class LogChannel {
         std::ostream *getStream() const;
 
         std::string getPrefix() const;
-        void setPrefix(std::string &prefix);
+        void setPrefix(const std::string &prefix);
 
         std::string getSuffix() const;
-        void setSuffix(std::string &suffix);
+        void setSuffix(const std::string &suffix);
 
         bool isActive() const;
         void setActive(bool active);

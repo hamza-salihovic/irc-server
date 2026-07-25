@@ -51,10 +51,6 @@ void NetworkHost::setPassword(const std::string& password)
 	m_password = password;
 }
 
-void NetworkHost::setPassword(std::string& password)
-{
-	setPassword(static_cast<const std::string&>(password));
-}
 
 bool NetworkHost::setNonBlocking(int fd)
 {
@@ -193,15 +189,12 @@ int NetworkHost::poll()
 			continue;
 		}
 		short bits = 0;
-		if (pfd.revents & POLLIN) {
-			bits = static_cast<short>(bits | 0x1);
-		}
-		if (pfd.revents & POLLOUT) {
-			bits = static_cast<short>(bits | 0x4);
-		}
-		if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
-			bits = static_cast<short>(bits | 0x8);
-		}
+		if (pfd.revents & POLLIN)
+			bits = static_cast<short>(bits + 0x1);
+		if (pfd.revents & POLLOUT)
+			bits = static_cast<short>(bits + 0x4);
+		if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))
+			bits = static_cast<short>(bits + 0x8);
 		found->second->setEvents(bits);
 	}
 	return rc;

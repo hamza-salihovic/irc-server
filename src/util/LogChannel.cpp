@@ -126,7 +126,7 @@ std::string LogChannel::getPrefix() const {
  * 
  * @param prefix Prefix the channel will use
  */
-void LogChannel::setPrefix(std::string &prefix) {
+void LogChannel::setPrefix(const std::string &prefix) {
     _prefix = prefix;
 }
 
@@ -151,7 +151,7 @@ std::string LogChannel::getSuffix() const {
  * 
  * @param suffix Suffix the channel will use
  */
-void LogChannel::setSuffix(std::string &suffix) {
+void LogChannel::setSuffix(const std::string &suffix) {
     _suffix = suffix;
 }
 

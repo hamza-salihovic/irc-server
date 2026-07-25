@@ -63,7 +63,7 @@ class Message
 		Message(void);
 
 	public:
-		Message(const std::string & message, int sender_id = -1);
+		explicit Message(const std::string & message, int sender_id = -1);
 		Message(const Message & other);
 		~Message(void);
 

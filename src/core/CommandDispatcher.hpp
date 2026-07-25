@@ -11,7 +11,7 @@ class NetworkHost;
 class CommandDispatcher
 {
 public:
-	CommandDispatcher(const std::string& serverPassword);
+	explicit CommandDispatcher(const std::string& serverPassword);
 	~CommandDispatcher();
 
 	void dispatch(Client& client, const Message& msg);
