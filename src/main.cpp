@@ -1,4 +1,3 @@
-
 #include "networking/NetworkHost.hpp"
 #include "./core/CommandDispatcher.hpp"
 #include "util/Logger.hpp"
@@ -17,7 +16,8 @@ void onSignal(int signal)
 
 int main(int argc, char **argv)
 {
-	Logger::setLogLevel(LOGLVL_DEBUG);
+	// set to a specific log level, default: info
+	//Logger::setLogLevel(Logger::LOGLVL_VERBOSE);
 	Logger::info << "Starting server..." << std::endl;
 
 	signal(SIGINT, onSignal);

@@ -14,7 +14,7 @@ SRC			= \
 	networking/Client.cpp \
 	networking/NetworkHost.cpp \
 	networking/g_host.cpp \
-	util/LogChannel.cpp \
+	util/LogType.cpp \
 	util/Logger.cpp
 
 OBJ			= $(addprefix $(OBJDIR)/,$(SRC:.cpp=.o))
