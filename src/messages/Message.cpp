@@ -609,7 +609,7 @@ const std::string Message::toString(void) const
  */
 void Message::parseMessage(std::string message)
 {
-	Logger::debug << "parsing message from (fd " << _sender_id << "):" << std::endl;
+	Logger::info << "received message: " << message << std::endl;
 
 	removeCRLF(message);
 

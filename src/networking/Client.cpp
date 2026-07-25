@@ -1,5 +1,6 @@
 #include "Client.hpp"
 #include "NetworkHost.hpp"
+#include "../util/Logger.hpp"
 
 
 #include <cstring>
@@ -157,6 +158,7 @@ ssize_t Client::recv()
 	char buf[CLIENT_RECVSIZE];
 	// Only called when poll set POLLIN (canRecv). Do not inspect errno after recv.
 	ssize_t n = ::recv(m_fd, buf, sizeof(buf), 0);
+	Logger::debug << "received " << n << " bytes from " << *this << std::endl;
 	m_events = static_cast<short>(m_events & ~static_cast<short>(0x1));
 	if (n < 0) {
 		return -2;
