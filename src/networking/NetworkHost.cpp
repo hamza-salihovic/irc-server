@@ -58,11 +58,8 @@ void NetworkHost::setPassword(std::string& password)
 
 bool NetworkHost::setNonBlocking(int fd)
 {
-	int flags = ::fcntl(fd, F_GETFL, 0);
-	if (flags < 0) {
-		return false;
-	}
-	return ::fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0;
+	// 42 subject: fcntl only as fcntl(fd, F_SETFL, O_NONBLOCK) — no F_GETFL.
+	return ::fcntl(fd, F_SETFL, O_NONBLOCK) == 0;
 }
 
 ConnStatus NetworkHost::open()
