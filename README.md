@@ -1,159 +1,165 @@
-*This project has been created as part of the 42 curriculum by vpoka and hasaliho.*
+_This project has been created as part of the 42 curriculum by vpoka and hasaliho._
 
 # ft_irc
 
 ## Table of contents
 
 - [Description](#description)
+- [Features](#features)
 - [Instructions](#instructions)
 - [Technical choices](#technical-choices)
+- [Project layout](#project-layout)
 - [Resources](#resources)
 
 ## Description
 
-This project aims to create a simple IRC server in C++98 to which multiple clients can connect at the same time to chat with each other with no significant delay. Internet Relay Chat (IRC) is one of, if not the oldest live internet chat protocol, allowing users to connect to a server and exchange messages across the world wide web in real time. The protocol is very simple, operating on text-based commands to convey information. 
+`ft_irc` is a small **Internet Relay Chat (IRC)** server written in **C++98**. Multiple clients can connect at once, register, join channels, and exchange messages with low latency over TCP.
 
-### Goals
+IRC is a classic text-protocol chat system: clients send CRLF-terminated commands (`NICK`, `JOIN`, `PRIVMSG`, …); the server parses them, enforces access rules, and fans replies out to the right sockets.
 
-To make a functioning IRC server we had to overcome several challenges:
-- Perform simultaneous I/O operations on multiple file descriptors without blocking
-- Parse incoming data according to the rules of the IRC protocol [^1] [^2]
-- Manage an intense workload across multiple people to increase productivity and individual performance
+### Goal
 
-To overcome these challenges we came up with the following solutions:
-- Use the `epoll` API to check for the I/O availability of open sockets before performing read or write operations on them
-- Build a deep understanding of the IRC protocol [^1] [^2] through reading documentation and interacting with existing IRC software
+Ship a single-process, **non-blocking**, multiplexed IRC daemon that:
+
+- Accepts many concurrent clients without threads or `fork`
+- Speak enough of RFC 1459 / modern client behaviour to work with real clients (especially **irssi**) and `nc`
+
+### Overview
+
+The binary is `ircserv`. One process owns a listening socket and every client fd, drives them from a single **`poll()`** loop, and routes complete IRC lines through a command dispatcher. Registration is a strict state machine (`PASS` → `NICK`/`USER`, with optional IRCv3-style `CAP` negotiation held until `CAP END`). Channels support operator privileges and modes `i`, `t`, `k`, `o`, and `l`.
+
+## Features
+
+- **I/O:** non-blocking sockets, one `poll()` loop, per-client input/output buffers (partial reads/writes, multi-command packets)
+- **Registration:** password gate, welcome burst `001`–`004`, `CAP LS` / `CAP END` hold for modern clients
+- **Identity:** nick validation (RFC-style charset, max length 9), RFC 1459 casemapping (`[\]~` ↔ `{|}\``)
+- **Messaging:** `PRIVMSG` / `NOTICE` to users and channels
+- **Channels:** `JOIN` / `PART` / `TOPIC` / `INVITE` / `KICK`, first joiner becomes operator
+- **Modes:** `+i` invite-only, `+t` topic lock, `+k` key, `+o` op, `+l` user limit
+- **Liveness:** `PING` / `PONG`, `QUIT`, clean disconnect cleanup (channels, fds), `SIGPIPE` ignored
+- **Build:** `-Wall -Wextra -Werror -std=c++98`
 
 ## Instructions
 
-On a machine where you want to host the IRC server, execute these steps:
+### Requirements
 
-1. Clone the repo
-	- e.g. `git clone <ssh_link> repo`
+- A Unix-like environment with a C++98-capable toolchain (`c++` / g++)
+- Developed and tested on Linux (Ubuntu-class). Other OSes are not guaranteed.
 
-2. Move into the folder
-	- e.g. `cd repo`
+### Build
 
-3. Compile the files
-	- e.g. `make`
-	> *all compilation options are listed in the [compilation section](#compilation)*
-
-4. Execute the program
-	- i.e. `./ircserv [port [password]]`
-	> *examples of how to execute the program correctly are listed in the [execution section](#execution)*
-
-5. Connect with an IRC client
-	> we recommend `irssi` as a client, as this is the only one we tested it with.
-
-To simplify the process, this form will generate a completet download and create a command from your ssh link.
-
-<form action="" id= "form" style="padding: 5px;background-color: grey">
-	<label for="git-ssh" style="color: white">The repo's SSH link:</label><br>
-	<input type="text" id="git-ssh" name="git-ssh" style="background-color: white;color: black"><br>
-	<input type="button" value="Submit" onclick="generateCommand()" style="background-color: green;color: black;margin-top: 5px"><br>
-	<label for="commandOutput" style="color:white">Generated command:</label><br>
-	<p id="commandOutput" style="background-color: white;color: black"></p>
-</form>
-
-<script>
-	function generateCommand() {
-		var form = document.getElementById("form");
-		var output = document.getElementById("commandOutput");
-		var command = "git clone ";
-		var commandEnd = " ft_irc && cd ft_irc && make && make clean";
-	
-		command += form[0].value + commandEnd;
-		output.innerHTML = command
-	}
-</script>
-
-### Compilation
-
-IMPORTANT: This project was only tested on Ubuntu and Nobara linux. It is not guaranteed to compile or run correctly on other operating systems!
-
-To compile simply run the Makefile with no rule specified.
 ```bash
+git clone <repo-url> ft_irc
+cd ft_irc
 make
 ```
 
-Full breakdown of the Makefile's rules:
-- `make`
-	- the same as `make all`
-- `make all`
-	- creates the subdir 'build'
-	- compiles all source files, saves them in the build directory, with these main flags:
-		- `-Wall -Wextra -Werror` - to catch obvious errors
-		- `-std=c++98` - to enforce the C++98 standard
-		- `-MD -MP` - to generate dependency files
-	- creates the executable file using the compiled source files
-- `make clean`
-	- cleans up the project root by removing the 'build' directory and its contents
-- `make fclean`
-	- executes the 'clean' rule
-	- removes the executable file
-- `make re`
-	- executes the 'fclean' rule
-	- executes the 'all' rule
-- `make analyze`
-	- runs the c++ static analyzer on the codebase
+| Rule                | Effect                                 |
+| ------------------- | -------------------------------------- |
+| `make` / `make all` | Build `ircserv` (objects under `obj/`) |
+| `make clean`        | Remove `obj/`                          |
+| `make fclean`       | `clean` + remove `ircserv`             |
+| `make re`           | `fclean` then `all`                    |
+| `make analyze`      | Run `c++ --analyze` on sources         |
 
-### Execution
+Flags: `-Wall -Wextra -Werror -std=c++98 -MD -MP -Isrc`. \
+Isrc just there for including headers from `src/`.
 
-To start the server simply run the executable like follows: `./ircserv [port [password]]`.
-
-Expected arguments:
-- **port** -> the port number on which your IRC server will be listening for incoming IRC connections.
-	- usable ports: [1024, 49151] [^3][^4]
-	- If this argument is omitted it will default to 65505.
-- **password** -> the connection password. It will be needed by any IRC client that tries to connect to your server.
-	- If this argument is omitted it will default to not needing a password.
-
-#### Examples
+### Run
 
 ```bash
-./ircserv 2222 pass123
-# or
-./ircserv 4221 hello0FORD_cook
+./ircserv [port [password]]
 ```
 
-### Bonus
+| Argument   | Meaning                      | Default                      |
+| ---------- | ---------------------------- | ---------------------------- |
+| `port`     | TCP listen port              | `65505`                      |
+| `password` | Connection password (`PASS`) | empty (no password required) |
 
-#### File Transfer
+Examples:
 
-File transfer in IRC is handled entirely on the client side, typically via the DCC (Direct Client-to-Client) protocol. The server's only role is to relay the negotiation messages between the two clients. Once the connection is established, the file is sent directly from one client to the other.
+```bash
+./ircserv 6667 pass
+./ircserv 2222 secret123
+./ircserv              # port 65505, no password
+```
 
-Therefore, to transfer files you only need an IRC client that supports this feature on both ends. The server requires no special support. To learn more about how it works, you can read about how `Irssi`[^5] handles it here.[^6]
+Stop the server with `Ctrl+C` (`SIGINT`) for an orderly shutdown.
+
+### Connect a client
+
+**irssi** (recommended):
+
+```bash
+irssi
+/connect 127.0.0.1 <port> <password>
+```
+
+**netcat** (manual protocol / debugging; use CRLF):
+
+```bash
+nc -C 127.0.0.1 <port>
+PASS <password>
+NICK alice
+USER alice 0 * :Alice
+JOIN #general
+PRIVMSG #general :hello
+```
+
+### Quick smoke check
+
+```bash
+make
+./ircserv 6667 pass &
+printf 'PASS pass\r\nNICK bob\r\nUSER b 0 * :Bob\r\n' | nc -w 2 127.0.0.1 6667
+# expect numerics 001–004
+kill -INT %1
+```
 
 ## Technical choices
 
-While we originally wanted to use `poll()` for our I/O operations, we later switched to the unix-exclusive `epoll()` API as it offers more advanced tools and saves us from having to give poll a list of sockets every call as it keeps track of them in an internal list.
+| Choice                                        | Why                                                                                                                   |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| **`poll()`** (not threads / `fork` / `epoll`) | Subject requires multiplexed I/O in one process; `poll()` is portable POSIX                                           |
+| **Non-blocking fds + outbuf**                 | A slow or partial `send` must not stall other clients; unfinished bytes stay queued until `POLLOUT`                   |
+| **CRLF framing only**                         | IRC lines end in `\r\n`; incomplete lines stay in the per-client inbuf                                                |
+| **Strict registration states**                | `AWAITING_PASS` → `AWAITING_REGISTRATION` → `REGISTERED`; wrong `PASS` → `464` and disconnect; pre-auth noise → `451` |
+| **`CAP` allowed before `PASS`**               | irssi sends `CAP LS` first; registration still waits for `CAP END` when negotiation started                           |
+| **RFC 1459 nick casemap**                     | Collision checks treat `[Test]` and `{Test}` (and `\` / `\|`) as the same nick                                        |
+| **C++98**                                     | 42 curriculum constraint                                                                                              |
 
-- client(s) tested with our server
-	- `Irssi` [^5]
-	- `nc` - with the `-C` flag
+Clients exercised against this server: **irssi**, **nc** (`-C`).
+
+## Project layout
+
+```
+src/
+  main.cpp                 # entry, signals, poll loop
+  core/                    # command dispatch, numeric replies
+  messages/                # IRC message parser
+  networking/              # NetworkHost, Client, Channel
+  util/                    # logger, RFC casemap helper
+Makefile
+```
 
 ## Resources
 
+### References
+
+- [RFC 1459 — Internet Relay Chat Protocol](https://datatracker.ietf.org/doc/html/rfc1459) — baseline commands, nicks, channels, numerics
+- [RFC 2812 — Client Protocol](https://datatracker.ietf.org/doc/html/rfc2812) — later client-oriented wording
+- [Modern IRC Client Protocol](https://modern.ircdocs.horse/) — how clients behave today (framing, registration, CAP)
+- [Beej’s Guide to Network Programming](https://beej.us/guide/bgnet/html/) — sockets, blocking vs non-blocking, `poll`
+- [`poll(2)`](https://man7.org/linux/man-pages/man2/poll.2.html) — readiness API used by this server
+- [irssi](https://irssi.org/) — primary GUI-less client used for manual testing
+- [IRCv3 Capability Negotiation](https://ircv3.net/specs/extensions/capability-negotiation.html) — why `CAP LS` / `CAP END` matter for irssi
+
 ### AI usage
 
-#### vpoka
+AI was used as a tool. \
+Typical use cases:
 
-- for general research on what an IRC server/client is.
-- helping understand the different rules implied by the RFCs
-- identify issues in the code
-- help in documenting code
-- generate commit messages :sloth:
-
-### Links
-
-- [RFC 1459 - First IRC related RFC](https://datatracker.ietf.org/doc/html/rfc1459)
-- [RFC 2810 - Architecture](https://datatracker.ietf.org/doc/html/rfc2810)
-- [RFC 2811 - Channel Management](https://datatracker.ietf.org/doc/html/rfc2811)
-- [RFC 2813 - Server Protocol](https://datatracker.ietf.org/doc/html/rfc2813)
-
-[^1]: [RFC 2812 - Client Protocol](https://datatracker.ietf.org/doc/html/rfc2812)
-[^2]: [modern IRC documentation](https://modern.ircdocs.horse/)
-[^3]: [usable Ports](https://en.wikipedia.org/wiki/Port_(computer_networking))
-[^4]: [port number registry](https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.xhtml?&page=5)
-[^5]: [irssi - IRC-client](https://irssi.org/)
-[^6]: [Transfer files in `irc` with `Irssi`](https://irssi.org/documentation/help/dcc/)
+| Who          | Tasks                                                                                                                                                                                                              |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **vpoka**    | Researching IRC/server concepts and RFC implications; spotting bugs; documentation help; drafting commit messages                                                                                                  |
+| **hasaliho** | Protocol edge-case checks (registration, CAP, modes, nick rules); debugging registration/I/O behaviour; help writing project docs; automated edge test runs and help with writting test scripts during development |
