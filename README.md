@@ -9,6 +9,8 @@
 - [Instructions](#instructions)
 - [Technical choices](#technical-choices)
 - [Project layout](#project-layout)
+- [Tests](#tests)
+- [Authors](#authors)
 - [Resources](#resources)
 
 ## Description
@@ -22,7 +24,7 @@ IRC is a classic text-protocol chat system: clients send CRLF-terminated command
 Ship a single-process, **non-blocking**, multiplexed IRC daemon that:
 
 - Accepts many concurrent clients without threads or `fork`
-- Speak enough of RFC 1459 / modern client behaviour to work with real clients (especially **irssi**) and `nc`
+- Speaks enough of RFC 1459 / modern client behaviour to work with real clients (especially **irssi**) and `nc`
 
 ### Overview
 
@@ -49,8 +51,8 @@ The binary is `ircserv`. One process owns a listening socket and every client fd
 ### Build
 
 ```bash
-git clone <repo-url> ft_irc
-cd ft_irc
+git clone https://github.com/hamza-salihovic/irc-server.git
+cd irc-server
 make
 ```
 
@@ -138,8 +140,24 @@ src/
   messages/                # IRC message parser
   networking/              # NetworkHost, Client, Channel
   util/                    # logger, RFC casemap helper
+tests/                     # Python test suites (raw sockets)
 Makefile
 ```
+
+## Tests
+
+Both suites start the server themselves and need only Python 3:
+
+```bash
+make
+python3 tests/ultimate_test.py             # registration, channels, modes, framing, stress
+python3 tests/ultimate_test.py --valgrind  # the same under Valgrind (slow)
+python3 tests/regression.py                # regressions for bugs fixed during development
+```
+
+## Authors
+
+Built by a team of two at 42 Vienna: **hasaliho** (Hamza Salihovic) and **vpoka**. For this public version, commit messages were rewritten for clarity and private email addresses were removed. Authors and dates are unchanged.
 
 ## Resources
 
@@ -160,5 +178,5 @@ Typical use cases:
 
 | Who          | Tasks                                                                                                                                                                                                              |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **vpoka**    | Researching IRC/server concepts and RFC implications; spotting bugs; documentation help; drafting commit messages                                                                                                  |
-| **hasaliho** | Protocol edge-case checks (registration, CAP, modes, nick rules); debugging registration/I/O behaviour; help writing project docs; automated edge test runs and help with writting test scripts during development |
+| **vpoka**    | Researching IRC/server concepts and RFC implications; spotting bugs; documentation help; drafting commit messages |
+| **hasaliho** | Protocol edge-case checks (registration, CAP, modes, nick rules); debugging registration/I/O behaviour; help writing project docs; automated edge test runs and help with writing test scripts during development |
