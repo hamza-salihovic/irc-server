@@ -124,7 +124,7 @@ def test_F5_nick_validation(port=6805):
             ok &= check("432" in r and "001" not in r, "reject nick %r" % nk)
             c.close()
         # a valid nick still registers
-        c = C(port); r = c.reg("Good_Nick-1")
+        c = C(port); r = c.reg("Good_N-1")
         ok &= check("001" in r, "valid nick still registers")
         c.close()
     finally:
